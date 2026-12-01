@@ -1,0 +1,25 @@
+# Page d'exemple du jeu (contenu du site, non versionné)
+source/
+
+# Variables locales
+.env
+.env.local
+
+# Build .NET
+bin/
+obj/
+RhythmPlayer-app/
+*.user
+*.suo
+.vs/
+
+# Simulateur : résultats des tests
+simulateur/resultats/
+
+# Node
+node_modules/
+
+# Divers
+*.log
+Thumbs.db
+.DS_Store

@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Simulateur concert de Teto</title>
+<style>
+  html, body { margin:0; height:100%; background:#000; overflow:hidden; font-family:'Segoe UI',sans-serif }
+  .view { position:absolute; inset:0; display:grid; place-items:center }
+  .sizer { position:relative; overflow:hidden }
+  .sizer > .stage-wrap { position:absolute; inset:0; transform:scaleY(var(--flip,1)) }
+  .stage { position:absolute; left:0; top:0; width:1600px; height:900px; transform-origin:0 0; overflow:hidden; background:#12040a }
+  .stage > * { position:absolute }
+  .tc-scene { left:0; top:0; width:1600px; height:900px; object-fit:cover; filter:blur(1px) }
+  .tc-beams { left:0; top:-20px; width:1600px; height:920px; mix-blend-mode:screen; animation:tcBeams 4s ease-in-out infinite alternate; transform-origin:50% 0 }
+  @keyframes tcBeams { to { transform:skewX(4deg); opacity:.75 } }
+  .tc-spot { left:90px; top:60px; width:520px; height:760px; mix-blend-mode:screen }
+  .tc-teto { left:148px; top:204px; width:343px; height:615px; object-fit:contain; object-position:bottom }
+  .tc-crowd { left:-120px; top:560px; width:1840px; height:780px; object-fit:cover; object-position:top }
+  .tc-vignette { inset:0; mix-blend-mode:multiply; background:radial-gradient(ellipse 80% 80% at 50% 50%,transparent 62%,#12040acc) }
+  .tc-lanes { left:620px; top:110px }
+  .tc-lanes > * { position:absolute }
+  .tc-beats { left:0; top:0; width:483px; height:2000px }
+  .tc-beats i { position:absolute; left:0; right:0; height:1.5px; background:#ffffff14 }
+  .tc-beats i.is-bar { background:#ffffff33; height:2px }
+  .tc-target { top:32px; width:108px; height:108px; object-fit:contain; transition:transform .08s }
+  .tc-target.is-press { transform:scale(.88); filter:brightness(1.5) }
+  .tc-notes { inset:0 }
+  .tc-note { position:absolute; top:0; width:104px; height:104px; object-fit:contain; will-change:transform }
+  .tc-burst { top:1px; width:170px; height:170px; mix-blend-mode:screen; opacity:0 }
+  .tc-burst.is-on { animation:tcBurst .26s }
+  @keyframes tcBurst { 0% { opacity:1; transform:scale(.6) } 100% { opacity:0; transform:scale(1.15) } }
+  .tc-judge { left:620px; width:500px; top:210px; margin:0; text-align:center; font:900 64px 'Segoe UI',sans-serif; opacity:0; z-index:3 }
+  .tc-judge.is-in { animation:dlJudge .5s }
+  @keyframes dlJudge { 0% { opacity:0; transform:scale(.7) } 20% { opacity:1; transform:scale(1.08) } 70% { opacity:1 } 100% { opacity:0 } }
+  .tc-judge.is-perfect { color:#ffe36b; text-shadow:0 0 26px #ffb800cc }
+  .tc-judge.is-good { color:#fff; text-shadow:0 0 18px #ff8aa8; font-size:54px }
+  .tc-judge.is-miss { color:#ff5a7a; text-shadow:0 0 18px #ff0d26; font-size:54px }
+  .tc-judge.is-ghost { color:#ffd0dc; font-size:32px }
+  .hud { right:40px; top:40px; width:420px; color:#fff; font:600 22px 'Segoe UI'; text-shadow:0 2px 6px #000; text-align:right; white-space:pre-line; z-index:4 }
+  .big { left:0; right:0; top:380px; text-align:center; color:#fff; font:900 90px 'Segoe UI'; text-shadow:0 0 30px #ff4d7a; z-index:5 }
+</style>
+</head>
+<body>
+<div class="view"><div class="sizer" id="sizer"><div class="stage-wrap"><div class="stage" id="stage">
+  <img class="tc-scene" src="/assets/scene_gX-y.webp" alt="">
+  <img class="tc-beams" src="/assets/faisceaux_gX-y.svg" alt="">
+  <img class="tc-spot" src="/assets/projecteur_gX-y.svg" alt="">
+  <img class="tc-teto" src="/assets/teto-chante_gX-y.webp" alt="">
+  <img class="tc-crowd" src="/assets/foule-a_gX-y.webp" alt="">
+  <i class="tc-vignette"></i>
+  <div class="tc-lanes" id="lanes">
+    <div class="tc-beats" id="beats"></div>
+    <img class="tc-target" data-target="0" src="/assets/cible-0_gX-y.webp" style="left:6px" alt="">
+    <img class="tc-target" data-target="1" src="/assets/cible-1_gX-y.webp" style="left:131px" alt="">
+    <img class="tc-target" data-target="2" src="/assets/cible-2_gX-y.webp" style="left:256px" alt="">
+    <img class="tc-target" data-target="3" src="/assets/cible-3_gX-y.webp" style="left:381px" alt="">
+    <div class="tc-notes" id="notes"></div>
+    <img class="tc-burst" id="burst" src="/assets/eclat_gX-y.svg" alt="">
+  </div>
+  <p class="tc-judge" id="judge"></p>
+  <p class="hud" id="hud"></p>
+  <p class="big" id="big"></p>
+</div></div></div></div>
+<script>
+'use strict';
+// Reproduction du concert de Teto (même géométrie, même vitesse, même jugement que noel-jeux.js) pour tester le bot.
+// Paramètres d'URL : speed (0.38), bpm (125), len (secondes, 40), window (ms, 135), perfect (ms, 45), seed, delay (ms avant départ, 4000).
+const P = new URLSearchParams(location.search);
+if (P.get("flip")) document.documentElement.style.setProperty("--flip", "-1");
+const speed = +(P.get('speed') || .38), bpm = +(P.get('bpm') || 125), LEN = +(P.get('len') || 40) * 1000;
+const WINDOW = +(P.get('window') || 135), PERFECT = +(P.get('perfect') || 45), DELAY = +(P.get('delay') || 4000);
+const HIT = 86, beat = 60000 / bpm, lead = (790 - HIT + 60) / speed;
+let seed = +(P.get('seed') || 7);
+const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+
+// Partition : noires, croches, doubles-croches, répétitions dans un même couloir et accords.
+const notes = [];
+for (let t = 1500; t < LEN - 1000;) {
+  const r = rnd(), lane = Math.floor(rnd() * 4);
+  if (r < .12) { // accord de deux flèches
+    const l2 = (lane + 1 + Math.floor(rnd() * 3)) % 4;
+    notes.push([t, lane], [t, l2]); t += beat;
+  } else if (r < .24) { // répétition (croches) dans le même couloir
+    for (let k = 0; k < 3; k++) notes.push([t + k * beat / 2, lane]);
+    t += 2 * beat;
+  } else if (r < .36) { // rafale de doubles-croches sur des couloirs différents
+    let l = lane;
+    for (let k = 0; k < 4; k++) { notes.push([t + k * beat / 4, l]); l = (l + 1 + Math.floor(rnd() * 3)) % 4; }
+    t += 1.5 * beat;
+  } else { notes.push([Math.round(t), lane]); t += rnd() < .5 ? beat / 2 : beat; }
+}
+notes.forEach(n => { n[0] = Math.round(n[0]); });
+notes.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+
+const $ = id => document.getElementById(id);
+const stage = $('stage'), box = $('notes');
+function fit() {
+  const k = Math.min(innerWidth / 1600, innerHeight / 900);
+  stage.style.transform = 'scale(' + k + ')';
+  $('sizer').style.width = 1600 * k + 'px'; $('sizer').style.height = 900 * k + 'px';
+}
+fit(); addEventListener('resize', fit);
+$('beats').innerHTML = Array.from({ length: 12 }, (_, k) => '<i style="top:' + (k * beat * speed).toFixed(1) + 'px" class="' + (k % 4 ? '' : 'is-bar') + '"></i>').join('');
+
+const judged = new Uint8Array(notes.length), els = new Map();
+const S = { laneErr: [[], [], [], []], hits: [], errors: [], perfect: 0, good: 0, missed: 0, ghosts: 0, combo: 0, best: 0, lo: 0, done: false, keys: 0 };
+const t0 = performance.now() + DELAY;
+const now = () => performance.now() - t0;
+
+function flash(el, cls, ms) { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); clearTimeout(el['_' + cls]); el['_' + cls] = setTimeout(() => el.classList.remove(cls), ms); }
+function judge(text, kind) { const j = $('judge'); j.textContent = text; j.className = 'tc-judge is-' + kind; void j.offsetWidth; j.classList.add('is-in'); }
+function hud() {
+  const seen = S.hits.length + S.missed, score = Math.max(0, S.hits.length - S.ghosts / 2);
+  $('hud').textContent = 'Série ' + S.combo + ' (max ' + S.best + ')\nJustes ' + (seen ? (100 * score / seen).toFixed(1) : '100.0') + ' %\nParfait ' + S.perfect + ' · Bien ' + S.good + ' · Raté ' + S.missed + ' · Vide ' + S.ghosts;
+}
+function tap(lane) {
+  if (S.done || now() < -500) return;
+  const t = Math.round(now());
+  let best = -1, gap = Infinity;
+  for (let i = S.lo; i < notes.length && notes[i][0] < t + WINDOW + 1; i++) {
+    if (judged[i] || notes[i][1] !== lane) continue;
+    const d = Math.abs(notes[i][0] - t); if (d < gap) { gap = d; best = i; }
+  }
+  flash(document.querySelector('[data-target="' + lane + '"]'), 'is-press', 140);
+  if (best >= 0 && gap <= WINDOW) {
+    const perfect = gap <= PERFECT;
+    judged[best] = 1; S.hits.push([best, t]); S.errors.push(t - notes[best][0]); S.laneErr[lane].push(t - notes[best][0]);
+    S.combo++; S.best = Math.max(S.best, S.combo); perfect ? S.perfect++ : S.good++;
+    const el = els.get(best); if (el) { el.remove(); els.delete(best); }
+    const burst = $('burst'); burst.style.left = (-25 + 125 * lane) + 'px'; flash(burst, 'is-on', 260);
+    judge(perfect ? 'PARFAIT !' : 'BIEN !', perfect ? 'perfect' : 'good');
+  } else { S.ghosts++; judge('Dans le vide', 'ghost'); }
+  hud();
+}
+const LANES = { ArrowLeft: 0, KeyD: 0, ArrowDown: 1, KeyF: 1, ArrowUp: 2, KeyJ: 2, ArrowRight: 3, KeyK: 3 };
+document.addEventListener('keydown', e => {
+  const lane = LANES[e.code]; if (lane === undefined) return;
+  e.preventDefault(); S.keys++;
+  if (!e.repeat) tap(lane);
+}, true);
+
+function frame() {
+  const t = now();
+  $('big').textContent = t < 0 ? Math.ceil(-t / 1000) : '';
+  while (S.lo < notes.length && (judged[S.lo] || notes[S.lo][0] < t - WINDOW)) {
+    const i = S.lo;
+    if (!judged[i]) {
+      judged[i] = 1; S.missed++;
+      const el = els.get(i); if (el) { el.style.opacity = .25; el.style.filter = 'grayscale(1)'; setTimeout(() => el.remove(), 250); els.delete(i); }
+      S.combo = 0; judge('RATÉ', 'miss'); hud();
+    }
+    S.lo++;
+  }
+  for (let i = S.lo; i < notes.length && notes[i][0] < t + lead; i++) {
+    if (judged[i]) continue;
+    let el = els.get(i);
+    const lane = notes[i][1];
+    if (!el) {
+      el = document.createElement('img'); el.className = 'tc-note';
+      // L'image note-0 n'est pas dans la page enregistrée : flèche droite retournée et teintée en rose-rouge.
+      el.src = '/assets/note-' + (lane === 0 ? 3 : lane) + '_gX-y.webp';
+      if (lane === 0) el.style.filter = 'hue-rotate(45deg)';
+      el.style.left = (8 + 125 * lane) + 'px'; box.append(el); els.set(i, el);
+    }
+    el.style.transform = 'translateY(' + (HIT - 52 + (notes[i][0] - t) * speed).toFixed(1) + 'px)' + (lane === 0 ? ' scaleX(-1)' : '');
+  }
+  $('beats').style.transform = 'translateY(' + (HIT - (((t % (beat * 4)) + beat * 4) % (beat * 4)) * speed).toFixed(1) + 'px)';
+  if (t >= LEN) return finish();
+  requestAnimationFrame(frame);
+}
+function finish() {
+  S.done = true;
+  const e = S.errors.slice().sort((a, b) => a - b), n = e.length;
+  const mean = n ? e.reduce((a, b) => a + b, 0) / n : 0;
+  const sd = n ? Math.sqrt(e.reduce((a, b) => a + (b - mean) ** 2, 0) / n) : 0;
+  const seen = S.hits.length + S.missed;
+  const result = { notes: notes.length, hits: S.hits.length, perfect: S.perfect, good: S.good, missed: S.missed, ghosts: S.ghosts, keys: S.keys,
+    accuracy: seen ? 100 * Math.max(0, S.hits.length - S.ghosts / 2) / seen : 0, meanError: mean, sdError: sd,
+    p5: e[Math.floor(n * .05)], p50: e[Math.floor(n / 2)], p95: e[Math.floor(n * .95)], speed, bpm, missedNotes: [],
+    laneMean: S.laneErr.map(l => l.length ? +(l.reduce((a, b) => a + b, 0) / l.length).toFixed(1) : null) };
+  notes.forEach((nt, i) => { if (!S.hits.some(h => h[0] === i)) result.missedNotes.push(nt); });
+  $('big').textContent = result.accuracy.toFixed(1) + ' %';
+  fetch('/result', { method: 'POST', body: JSON.stringify(result) }).catch(() => {});
+}
+hud();
+requestAnimationFrame(frame);
+
+// Position des cibles à l'écran (pixels physiques) pour lancer le bot en mode test.
+setTimeout(() => {
+  const rs = [...document.querySelectorAll('.tc-target')].map(t => t.getBoundingClientRect());
+  const L = Math.min(...rs.map(r => r.left)), T = Math.min(...rs.map(r => r.top)), R = Math.max(...rs.map(r => r.right)), B = Math.max(...rs.map(r => r.bottom));
+  const dpr = devicePixelRatio, bx = (outerWidth - innerWidth) / 2, by = outerHeight - innerHeight - bx;
+  const g = { dpr, screenX, screenY, outerWidth, outerHeight, innerWidth, innerHeight,
+    rect: [Math.round((screenX + bx + L) * dpr), Math.round((screenY + by + T) * dpr), Math.round((R - L) * dpr), Math.round((B - T) * dpr)] };
+  fetch('/geometry', { method: 'POST', body: JSON.stringify(g) }).catch(() => {});
+}, 800);
+</script>
+</body>
+</html>
