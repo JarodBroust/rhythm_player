@@ -1,7 +1,6 @@
 # Rhythm Player
 
-Application Windows qui joue à ta place aux jeux de rythme à 4 flèches (style Friday Night Funkin'), comme
-« Le concert de Teto » de la page d'exemple. Elle regarde l'écran, voit arriver les flèches et appuie sur
+Application Windows qui joue à ta place aux jeux de rythme à 4 flèches (style Friday Night Funkin'). Elle regarde l'écran, voit arriver les flèches et appuie sur
 ← ↓ ↑ → (ou D F J K) au moment où chaque flèche passe sur sa cible.
 
 ## Lancer
@@ -24,8 +23,8 @@ Les réglages sont gardés dans `%APPDATA%\RhythmPlayer\settings.json`.
 
 | Réglage | À quoi ça sert |
 |---|---|
-| Touches envoyées | Flèches ← ↓ ↑ → ou D F J K (le concert de Teto accepte les deux). |
-| Sens de défilement | Notes qui montent vers des cibles en haut (Teto) ou qui descendent vers des cibles en bas. |
+| Touches envoyées | Flèches ← ↓ ↑ → ou D F J K. |
+| Sens de défilement | Notes qui montent vers des cibles en haut ou qui descendent vers des cibles en bas. |
 | Avance (ms) | Compense le retard d'affichage. Le jeu dit « BIEN » au lieu de « PARFAIT » ? Augmente si tu appuies en retard, baisse si tu appuies en avance. 14 par défaut. |
 | Durée d'appui | Temps pendant lequel chaque touche reste enfoncée. |
 | Longueur de zone | Hauteur lue sous les cibles (en tailles de cible). À réduire si la fenêtre du jeu est petite. |
@@ -44,7 +43,7 @@ L'aperçu à droite montre la zone lue : un cadre **vert** = une flèche repér�
 
 ## Simulateur (pour tester sans le vrai site)
 
-`simulateur/` reproduit le concert de Teto (mêmes images, même géométrie, même jugement) :
+`simulateur/` reproduit un concert de Test :
 
 ```powershell
 node simulateur\server.js
